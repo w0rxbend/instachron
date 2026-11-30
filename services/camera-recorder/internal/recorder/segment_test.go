@@ -182,7 +182,7 @@ func testCamera(t *testing.T, store storage.Store, factory EncoderFactory) *Came
 		InactiveCloseDuration: time.Hour,
 		FFmpeg:                encoder.Config{Path: "ffmpeg-does-not-run-in-this-test"},
 	}
-	return &Camera{
+	c := &Camera{
 		id:         1,
 		idText:     "1",
 		cfg:        cfg,
@@ -191,6 +191,15 @@ func testCamera(t *testing.T, store storage.Store, factory EncoderFactory) *Came
 		logger:     log.New(io.Discard, "", 0),
 		newEncoder: factory,
 	}
+	c.segments = segmentSession{
+		idText:     c.idText,
+		cfg:        cfg,
+		store:      store,
+		metrics:    c.metrics,
+		logger:     c.logger,
+		newEncoder: factory,
+	}
+	return c
 }
 
 func jpegFrame() []byte { return []byte{0xFF, 0xD8, 0xAA, 0xBB, 0xFF, 0xD9} }
@@ -202,7 +211,7 @@ func TestOpenSegmentStartsAnEncoder(t *testing.T) {
 		return enc, nil
 	})
 
-	seg, err := c.openSegment(context.Background(), context.Background(), time.Now())
+	seg, err := c.segments.openSegment(context.Background(), context.Background(), time.Now())
 	if err != nil {
 		t.Fatalf("openSegment() error = %v", err)
 	}
@@ -223,7 +232,7 @@ func TestOpenSegmentDiscardsTheFileWhenTheEncoderFails(t *testing.T) {
 		return nil, errors.New("ffmpeg is not installed")
 	})
 
-	if _, err := c.openSegment(context.Background(), context.Background(), time.Now()); err == nil {
+	if _, err := c.segments.openSegment(context.Background(), context.Background(), time.Now()); err == nil {
 		t.Fatal("openSegment() succeeded, want an error")
 	}
 	begun, completed, discarded := store.counts()
@@ -240,11 +249,11 @@ func TestFinishSegmentClosesTheEncoderAndPublishesTheFile(t *testing.T) {
 		return enc, nil
 	})
 
-	seg, err := c.openSegment(context.Background(), context.Background(), time.Now())
+	seg, err := c.segments.openSegment(context.Background(), context.Background(), time.Now())
 	if err != nil {
 		t.Fatalf("openSegment() error = %v", err)
 	}
-	c.finishSegment(context.Background(), seg)
+	c.segments.finishSegment(context.Background(), seg)
 
 	closed, killed := enc.state()
 	if !closed {
@@ -268,11 +277,11 @@ func TestFinishSegmentThrowsTheFileAwayWhenTheEncoderFails(t *testing.T) {
 		return enc, nil
 	})
 
-	seg, err := c.openSegment(context.Background(), context.Background(), time.Now())
+	seg, err := c.segments.openSegment(context.Background(), context.Background(), time.Now())
 	if err != nil {
 		t.Fatalf("openSegment() error = %v", err)
 	}
-	c.finishSegment(context.Background(), seg)
+	c.segments.finishSegment(context.Background(), seg)
 
 	if _, completed, discarded := store.counts(); completed != 0 || discarded != 1 {
 		t.Errorf("store saw completed=%d discarded=%d, want 0/1 — a broken segment must not be published",
@@ -287,11 +296,11 @@ func TestDiscardSegmentKillsRatherThanCloses(t *testing.T) {
 		return enc, nil
 	})
 
-	seg, err := c.openSegment(context.Background(), context.Background(), time.Now())
+	seg, err := c.segments.openSegment(context.Background(), context.Background(), time.Now())
 	if err != nil {
 		t.Fatalf("openSegment() error = %v", err)
 	}
-	c.discardSegment(context.Background(), seg)
+	c.segments.discardSegment(context.Background(), seg)
 
 	closed, killed := enc.state()
 	if !killed {
@@ -312,8 +321,8 @@ func TestFinishSegmentOnNilIsSafe(t *testing.T) {
 	c := testCamera(t, store, func(context.Context, encoder.Config, io.Writer) (Encoder, error) {
 		return &fakeEncoder{}, nil
 	})
-	c.finishSegment(context.Background(), nil)
-	c.discardSegment(context.Background(), nil)
+	c.segments.finishSegment(context.Background(), nil)
+	c.segments.discardSegment(context.Background(), nil)
 	if begun, completed, discarded := store.counts(); begun+completed+discarded != 0 {
 		t.Error("a nil segment touched the store")
 	}

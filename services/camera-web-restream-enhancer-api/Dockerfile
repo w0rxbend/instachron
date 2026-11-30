@@ -8,6 +8,7 @@ COPY shared/imageutil/go.mod    shared/imageutil/
 COPY shared/livefeed/go.mod     shared/livefeed/
 COPY shared/mjpeg/go.mod        shared/mjpeg/
 COPY shared/streamproto/go.mod  shared/streamproto/
+COPY shared/cameraid/go.mod  shared/cameraid/
 COPY shared/webui/go.mod        shared/webui/
 COPY services/camera-web-restream-enhancer-api/go.mod \
      services/camera-web-restream-enhancer-api/go.sum \
@@ -22,6 +23,7 @@ COPY shared/imageutil/    shared/imageutil/
 COPY shared/livefeed/     shared/livefeed/
 COPY shared/mjpeg/        shared/mjpeg/
 COPY shared/streamproto/  shared/streamproto/
+COPY shared/cameraid/  shared/cameraid/
 COPY shared/webui/        shared/webui/
 COPY services/camera-web-restream-enhancer-api/     services/camera-web-restream-enhancer-api/
 WORKDIR /src/services/camera-web-restream-enhancer-api

@@ -7,7 +7,7 @@ import (
 	"net"
 	"time"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 )
 
 // reconnDelay is how long the client waits after losing (or failing to make)
@@ -23,9 +23,9 @@ const reconnDelay = time.Second
 type Handler struct {
 	// OnFrame is called for each received JPEG frame. The jpeg slice is owned
 	// by the callback once it is called; the Client does not reuse it.
-	OnFrame func(cameraID streamproto.CameraID, jpeg []byte)
+	OnFrame func(cameraID cameraid.CameraID, jpeg []byte)
 	// OnOffline is called when the backend signals a camera went offline.
-	OnOffline func(cameraID streamproto.CameraID)
+	OnOffline func(cameraID cameraid.CameraID)
 	// OnDisconnect is called whenever a connection attempt ends — both when an
 	// established connection drops and when the dial itself fails — before the
 	// reconnect delay. Use it to mark all cameras offline or drop cached frames.

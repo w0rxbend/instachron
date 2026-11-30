@@ -2,6 +2,6 @@ module github.com/w0rxbend/instachron/shared/frameipc
 
 go 1.22.5
 
-require github.com/w0rxbend/instachron/shared/streamproto v0.0.0
+replace github.com/w0rxbend/instachron/shared/cameraid => ../cameraid
 
-replace github.com/w0rxbend/instachron/shared/streamproto => ../streamproto
+require github.com/w0rxbend/instachron/shared/cameraid v0.0.0-00010101000000-000000000000

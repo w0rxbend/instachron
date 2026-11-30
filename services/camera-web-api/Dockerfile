@@ -6,6 +6,7 @@ COPY shared/frameipc/     shared/frameipc/
 COPY shared/livefeed/     shared/livefeed/
 COPY shared/mjpeg/        shared/mjpeg/
 COPY shared/streamproto/  shared/streamproto/
+COPY shared/cameraid/  shared/cameraid/
 COPY shared/webui/        shared/webui/
 COPY services/camera-web-api/  services/camera-web-api/
 WORKDIR /src/services/camera-web-api

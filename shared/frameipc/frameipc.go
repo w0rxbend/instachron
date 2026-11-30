@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 )
 
 const (
@@ -52,7 +52,7 @@ func (k Kind) String() string {
 // went away.
 type Frame struct {
 	Kind     Kind
-	CameraID streamproto.CameraID
+	CameraID cameraid.CameraID
 	Payload  []byte // nil for KindOffline
 }
 
@@ -88,7 +88,7 @@ func Read(r io.Reader) (Frame, error) {
 	}
 
 	kind := Kind(hdr[2])
-	cameraID := streamproto.CameraID(binary.BigEndian.Uint32(hdr[3:7]))
+	cameraID := cameraid.CameraID(binary.BigEndian.Uint32(hdr[3:7]))
 	payloadSize := binary.BigEndian.Uint32(hdr[7:11])
 
 	var payload []byte

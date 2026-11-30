@@ -2,10 +2,22 @@ package streamproto
 
 import (
 	"context"
+	"fmt"
 	"log"
 	"net"
 	"sync/atomic"
 	"time"
+)
+
+// Accept can fail for a vanished peer or for a process-wide condition such as
+// running out of file descriptors. The first is rare. The second makes every
+// Accept fail at once, and returning that error leaves the port bound with
+// nobody accepting. These numbers match the device server on purpose and are
+// not shared with it.
+const (
+	minAcceptBackoff             = 5 * time.Millisecond
+	maxAcceptBackoff             = time.Second
+	maxConsecutiveAcceptFailures = 64
 )
 
 // TCPServerConfig holds parameters for a TCP frame server.
@@ -58,12 +70,12 @@ func (s *TCPServer) Run(ctx context.Context) error {
 	s.logger.Printf("TCP stream server listening on %s", s.cfg.ListenAddr)
 
 	for {
-		conn, err := ln.Accept()
+		conn, err := s.acceptWithBackoff(ctx, ln)
 		if err != nil {
-			if ctx.Err() != nil {
-				return nil
-			}
 			return err
+		}
+		if conn == nil {
+			return nil
 		}
 
 		if s.cfg.MaxClients > 0 && int(s.clients.Load()) >= s.cfg.MaxClients {
@@ -81,6 +93,35 @@ func (s *TCPServer) Run(ctx context.Context) error {
 			}()
 			s.serve(ctx, conn)
 		}()
+	}
+}
+
+// acceptWithBackoff returns a connection, a nil connection when ctx is
+// cancelled, or the last accept error after 64 consecutive failures.
+func (s *TCPServer) acceptWithBackoff(ctx context.Context, ln net.Listener) (net.Conn, error) {
+	backoff := minAcceptBackoff
+	failures := 0
+	for {
+		conn, err := ln.Accept()
+		if err == nil {
+			return conn, nil
+		}
+		if ctx.Err() != nil {
+			return nil, nil
+		}
+		failures++
+		if failures >= maxConsecutiveAcceptFailures {
+			return nil, fmt.Errorf("accept failed %d times in a row, giving up: %w", failures, err)
+		}
+		s.logger.Printf("accept failed (%d in a row, retrying in %s): %v", failures, backoff, err)
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, nil
+		case <-timer.C:
+		}
+		backoff = min(backoff*2, maxAcceptBackoff)
 	}
 }
 

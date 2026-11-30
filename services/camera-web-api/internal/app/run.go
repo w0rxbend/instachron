@@ -48,31 +48,7 @@ func Run(ctx context.Context) error {
 
 	// broadcaster fans frames out to TCP downstream clients (proxy-to-proxy transport)
 	broadcaster := livefeed.NewBroadcaster()
-
-	// per-camera sequence counters; only written by the single IPC reader goroutine
-	seqs := make(map[streamproto.CameraID]uint64)
-
-	reader := ipcclient.New(socketPath, ipcclient.Handler{
-		OnFrame: func(cameraID streamproto.CameraID, jpeg []byte) {
-			id := cameraID.String()
-			if angle := rotCfg.Get(id); !angle.IsZero() {
-				jpeg = rotation.Apply(jpeg, angle)
-			}
-			registry.Push(id, jpeg)
-
-			seqs[cameraID]++
-			broadcaster.Publish(streamproto.Frame{
-				Timestamp: time.Now(),
-				Sequence:  seqs[cameraID],
-				CameraID:  cameraID,
-				Payload:   jpeg,
-			})
-		},
-		OnOffline: func(cameraID streamproto.CameraID) {
-			registry.MarkOffline(cameraID.String())
-		},
-		OnDisconnect: registry.MarkAllOffline,
-	}, logger)
+	reader := ipcclient.New(socketPath, newIngress(rotCfg, registry, broadcaster).Handler(), logger)
 	go reader.Run(ctx)
 
 	if tcpEnabled {

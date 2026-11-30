@@ -14,7 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 
 	"github.com/w0rxbend/instachron/shared/frameipc"
 )
@@ -25,13 +25,13 @@ type Reader struct {
 	client *frameipc.Client
 
 	mu      sync.RWMutex
-	frames  map[streamproto.CameraID][]byte
+	frames  map[cameraid.CameraID][]byte
 	version atomic.Uint64
 }
 
 // New returns a Reader for the given socket path.
 func New(socketPath string, logger *log.Logger) *Reader {
-	r := &Reader{frames: make(map[streamproto.CameraID][]byte)}
+	r := &Reader{frames: make(map[cameraid.CameraID][]byte)}
 	r.client = frameipc.NewClient(socketPath, frameipc.Handler{
 		OnFrame:      r.storeFrame,
 		OnOffline:    r.dropFrame,
@@ -45,14 +45,14 @@ func (r *Reader) Run(ctx context.Context) {
 	r.client.Run(ctx)
 }
 
-func (r *Reader) storeFrame(cameraID streamproto.CameraID, jpeg []byte) {
+func (r *Reader) storeFrame(cameraID cameraid.CameraID, jpeg []byte) {
 	r.mu.Lock()
 	r.frames[cameraID] = jpeg
 	r.mu.Unlock()
 	r.version.Add(1)
 }
 
-func (r *Reader) dropFrame(cameraID streamproto.CameraID) {
+func (r *Reader) dropFrame(cameraID cameraid.CameraID) {
 	r.mu.Lock()
 	delete(r.frames, cameraID)
 	r.mu.Unlock()
@@ -62,23 +62,23 @@ func (r *Reader) dropFrame(cameraID streamproto.CameraID) {
 func (r *Reader) dropAllFrames() {
 	// Lost the connection — wipe frames so ffmpeg doesn't loop stale data.
 	r.mu.Lock()
-	r.frames = make(map[streamproto.CameraID][]byte)
+	r.frames = make(map[cameraid.CameraID][]byte)
 	r.mu.Unlock()
 	r.version.Add(1)
 }
 
 // Latest returns the most recent JPEG for a single camera, or nil if none.
-func (r *Reader) Latest(cameraID streamproto.CameraID) []byte {
+func (r *Reader) Latest(cameraID cameraid.CameraID) []byte {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	return r.frames[cameraID]
 }
 
 // AllLatest returns a snapshot of the latest JPEG for every active camera.
-func (r *Reader) AllLatest() map[streamproto.CameraID][]byte {
+func (r *Reader) AllLatest() map[cameraid.CameraID][]byte {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
-	cp := make(map[streamproto.CameraID][]byte, len(r.frames))
+	cp := make(map[cameraid.CameraID][]byte, len(r.frames))
 	for id, f := range r.frames {
 		cp[id] = f
 	}

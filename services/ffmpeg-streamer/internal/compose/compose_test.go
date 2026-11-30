@@ -7,7 +7,7 @@ import (
 	"image/jpeg"
 	"testing"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 )
 
 func TestGridLayout(t *testing.T) {
@@ -81,7 +81,7 @@ func TestDecodeJPEG(t *testing.T) {
 // on the left and camera 1 (blue) on the right. Cameras are ordered by their
 // numeric ID, which is why the lower ID lands in the left cell.
 func TestCanvasPlacesCamerasSideBySide(t *testing.T) {
-	frames := map[streamproto.CameraID][]byte{
+	frames := map[cameraid.CameraID][]byte{
 		0: encodeSolidJPEG(t, color.RGBA{255, 0, 0, 255}, 320, 240),
 		1: encodeSolidJPEG(t, color.RGBA{0, 0, 255, 255}, 320, 240),
 	}

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 
 	"github.com/w0rxbend/instachron/services/tcp-camera-backend/internal/protocol"
 )
@@ -38,8 +38,8 @@ const (
 )
 
 type Publisher interface {
-	Publish(cameraID streamproto.CameraID, jpeg []byte)
-	PublishOffline(cameraID streamproto.CameraID)
+	Publish(cameraID cameraid.CameraID, jpeg []byte)
+	PublishOffline(cameraID cameraid.CameraID)
 }
 
 type Config struct {
@@ -153,7 +153,7 @@ func (s *Server) handleConnection(conn net.Conn) {
 	remoteAddr := conn.RemoteAddr().String()
 	s.logger.Printf("client connected: %s", remoteAddr)
 
-	seenCameraIDs := make(map[streamproto.CameraID]struct{})
+	seenCameraIDs := make(map[cameraid.CameraID]struct{})
 	defer func() {
 		for id := range seenCameraIDs {
 			s.logger.Printf("camera offline: camera=%d addr=%s", id, remoteAddr)

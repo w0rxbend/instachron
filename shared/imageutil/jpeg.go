@@ -1,7 +1,5 @@
-// Package imageutil holds the JPEG helpers shared by the services that move
-// camera frames around: the marker check that decides whether a payload is
-// plausibly a JPEG at all, and the re-encode step used by every service that
-// modifies a frame before republishing it.
+// Package imageutil re-encodes and downsizes JPEG frames. Marker sniffing lives
+// in jpegsniff so a caller that only checks SOI and EOI does not import imaging.
 package imageutil
 
 import (
@@ -10,32 +8,6 @@ import (
 
 	"github.com/disintegration/imaging"
 )
-
-// JPEG files begin with the Start Of Image marker and end with the End Of Image
-// marker. These two byte pairs are what LooksLikeJPEG checks for.
-const (
-	markerSOI0, markerSOI1 = 0xFF, 0xD8
-	markerEOI0, markerEOI1 = 0xFF, 0xD9
-)
-
-// LooksLikeJPEG reports whether payload starts with the JPEG Start Of Image
-// marker and ends with the End Of Image marker.
-//
-// This is a cheap sanity check, not a validation: it confirms the first and
-// last two bytes look right and says nothing about the millions of bytes in
-// between, so a truncated frame with its tail intact would still pass. It is
-// meant to catch the common failure of a frame that was cut short in transit or
-// never was an image at all, without paying to decode every frame at the point
-// where it arrives.
-func LooksLikeJPEG(payload []byte) bool {
-	if len(payload) < 4 {
-		return false
-	}
-	return payload[0] == markerSOI0 &&
-		payload[1] == markerSOI1 &&
-		payload[len(payload)-2] == markerEOI0 &&
-		payload[len(payload)-1] == markerEOI1
-}
 
 // EncodeJPEG encodes img as a JPEG at the given quality (1-100), using buf as
 // scratch space, and returns the encoded bytes.

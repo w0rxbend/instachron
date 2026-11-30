@@ -9,7 +9,10 @@ require (
 	github.com/w0rxbend/instachron/shared/webui v0.0.0
 )
 
+require github.com/w0rxbend/instachron/shared/cameraid v0.0.0 // indirect
+
 replace (
+	github.com/w0rxbend/instachron/shared/cameraid => ../cameraid
 	github.com/w0rxbend/instachron/shared/mjpeg => ../mjpeg
 	github.com/w0rxbend/instachron/shared/streamproto => ../streamproto
 	github.com/w0rxbend/instachron/shared/webui => ../webui

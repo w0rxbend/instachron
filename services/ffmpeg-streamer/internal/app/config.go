@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 
 	"github.com/w0rxbend/instachron/shared/envconf"
 )
@@ -24,7 +24,7 @@ const (
 
 type config struct {
 	socketPath   string
-	cameraID     streamproto.CameraID
+	cameraID     cameraid.CameraID
 	ffmpegPath   string
 	streamURL    string
 	frameRate    int
@@ -42,7 +42,7 @@ func loadConfig(args []string) (config, error) {
 
 	cfg := config{
 		socketPath:   envconf.String("IPC_SOCKET_PATH", defaultSocketPath),
-		cameraID:     streamproto.CameraID(envconf.Uint32("CAMERA_ID", defaultCameraID)),
+		cameraID:     cameraid.CameraID(envconf.Uint32("CAMERA_ID", defaultCameraID)),
 		ffmpegPath:   envconf.String("FFMPEG_PATH", defaultFFmpegPath),
 		streamURL:    streamURL,
 		frameRate:    envconf.Int("STREAM_FRAME_RATE", defaultFrameRate),
@@ -59,7 +59,7 @@ func loadConfig(args []string) (config, error) {
 		if err != nil {
 			return fmt.Errorf("invalid camera id %q: %w", value, err)
 		}
-		cfg.cameraID = streamproto.CameraID(parsed)
+		cfg.cameraID = cameraid.CameraID(parsed)
 		return nil
 	})
 	flags.BoolVar(&cfg.mergeAll, "merge", cfg.mergeAll, "merge all cameras into a single canvas")

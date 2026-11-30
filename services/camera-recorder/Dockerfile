@@ -3,10 +3,11 @@ WORKDIR /src
 
 COPY shared/dropchan/go.mod     shared/dropchan/
 COPY shared/envconf/go.mod      shared/envconf/
-COPY shared/imageutil/go.mod    shared/imageutil/
+COPY shared/jpegsniff/go.mod    shared/jpegsniff/
 COPY shared/livefeed/go.mod     shared/livefeed/
 COPY shared/mjpeg/go.mod        shared/mjpeg/
 COPY shared/streamproto/go.mod  shared/streamproto/
+COPY shared/cameraid/go.mod  shared/cameraid/
 COPY shared/webui/go.mod        shared/webui/
 COPY services/camera-recorder/go.mod                services/camera-recorder/
 WORKDIR /src/services/camera-recorder
@@ -15,10 +16,11 @@ RUN GOWORK=off go mod download
 WORKDIR /src
 COPY shared/dropchan/     shared/dropchan/
 COPY shared/envconf/      shared/envconf/
-COPY shared/imageutil/    shared/imageutil/
+COPY shared/jpegsniff/    shared/jpegsniff/
 COPY shared/livefeed/     shared/livefeed/
 COPY shared/mjpeg/        shared/mjpeg/
 COPY shared/streamproto/  shared/streamproto/
+COPY shared/cameraid/  shared/cameraid/
 COPY shared/webui/        shared/webui/
 COPY services/camera-recorder/                      services/camera-recorder/
 WORKDIR /src/services/camera-recorder

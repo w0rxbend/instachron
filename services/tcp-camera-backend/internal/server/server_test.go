@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 
 	"github.com/w0rxbend/instachron/services/tcp-camera-backend/internal/protocol"
 )
@@ -24,21 +24,21 @@ const testMaxFrameBytes = 1 << 20
 type recordingPublisher struct {
 	mu       sync.Mutex
 	frames   []publishedFrame
-	offlines []streamproto.CameraID
+	offlines []cameraid.CameraID
 }
 
 type publishedFrame struct {
-	cameraID streamproto.CameraID
+	cameraID cameraid.CameraID
 	jpeg     string
 }
 
-func (p *recordingPublisher) Publish(cameraID streamproto.CameraID, jpeg []byte) {
+func (p *recordingPublisher) Publish(cameraID cameraid.CameraID, jpeg []byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.frames = append(p.frames, publishedFrame{cameraID: cameraID, jpeg: string(jpeg)})
 }
 
-func (p *recordingPublisher) PublishOffline(cameraID streamproto.CameraID) {
+func (p *recordingPublisher) PublishOffline(cameraID cameraid.CameraID) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.offlines = append(p.offlines, cameraID)
@@ -61,7 +61,7 @@ func legacyFrame(sequence uint32, payload []byte) []byte {
 
 // deviceFrame builds a complete JPGD frame: the fixed header, four camera-id
 // bytes, then the payload.
-func deviceFrame(cameraID streamproto.CameraID, sequence uint32, payload []byte) []byte {
+func deviceFrame(cameraID cameraid.CameraID, sequence uint32, payload []byte) []byte {
 	frame := frameHeader(protocol.MagicWithDevice, sequence, uint32(len(payload)))
 	cameraIDBytes := make([]byte, protocol.CameraIDSize)
 	binary.BigEndian.PutUint32(cameraIDBytes, uint32(cameraID))
@@ -89,19 +89,19 @@ func TestHandleConnection(t *testing.T) {
 		wantFrames []publishedFrame
 		// wantOfflines is the set of camera ids reported offline on disconnect,
 		// compared after sorting because it comes from a map.
-		wantOfflines []streamproto.CameraID
+		wantOfflines []cameraid.CameraID
 	}{
 		{
 			name:         "legacy frame is published as the default camera",
 			input:        legacyFrame(1, firstJPEG),
 			wantFrames:   []publishedFrame{{cameraID: protocol.DefaultCameraID, jpeg: string(firstJPEG)}},
-			wantOfflines: []streamproto.CameraID{protocol.DefaultCameraID},
+			wantOfflines: []cameraid.CameraID{protocol.DefaultCameraID},
 		},
 		{
 			name:         "device frame is published with its decoded camera id",
 			input:        deviceFrame(17, 1, firstJPEG),
 			wantFrames:   []publishedFrame{{cameraID: 17, jpeg: string(firstJPEG)}},
-			wantOfflines: []streamproto.CameraID{17},
+			wantOfflines: []cameraid.CameraID{17},
 		},
 		{
 			name:  "unknown magic ends the connection",
@@ -121,13 +121,13 @@ func TestHandleConnection(t *testing.T) {
 			// second one still arrives, which proves the stream stayed open.
 			input:        append(legacyFrame(1, []byte{0x00, 0x01, 0x02, 0x03}), legacyFrame(2, secondJPEG)...),
 			wantFrames:   []publishedFrame{{cameraID: protocol.DefaultCameraID, jpeg: string(secondJPEG)}},
-			wantOfflines: []streamproto.CameraID{protocol.DefaultCameraID},
+			wantOfflines: []cameraid.CameraID{protocol.DefaultCameraID},
 		},
 		{
 			name: "every camera seen on the connection is reported offline once",
 			input: func() []byte {
 				var stream []byte
-				for _, cameraID := range []streamproto.CameraID{1, 2, 3} {
+				for _, cameraID := range []cameraid.CameraID{1, 2, 3} {
 					// Two frames per camera, to show the offline report is per
 					// camera rather than per frame.
 					stream = append(stream, deviceFrame(cameraID, 1, firstJPEG)...)
@@ -143,7 +143,7 @@ func TestHandleConnection(t *testing.T) {
 				{cameraID: 3, jpeg: string(firstJPEG)},
 				{cameraID: 3, jpeg: string(firstJPEG)},
 			},
-			wantOfflines: []streamproto.CameraID{1, 2, 3},
+			wantOfflines: []cameraid.CameraID{1, 2, 3},
 		},
 	}
 
@@ -183,7 +183,7 @@ func TestHandleConnection(t *testing.T) {
 
 			pub.mu.Lock()
 			frames := pub.frames
-			offlines := append([]streamproto.CameraID(nil), pub.offlines...)
+			offlines := append([]cameraid.CameraID(nil), pub.offlines...)
 			pub.mu.Unlock()
 
 			sort.Slice(offlines, func(i, j int) bool { return offlines[i] < offlines[j] })

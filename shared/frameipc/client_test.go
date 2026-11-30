@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 )
 
 // newTestClient builds a Client whose dial returns one end of an in-memory
@@ -65,7 +65,7 @@ func runClient(t *testing.T, c *Client) func() {
 func TestClientDispatch(t *testing.T) {
 	type call struct {
 		typ      Kind
-		cameraID streamproto.CameraID
+		cameraID cameraid.CameraID
 		payload  []byte
 	}
 
@@ -91,10 +91,10 @@ func TestClientDispatch(t *testing.T) {
 			// Buffered by one so the callback never blocks on an unread channel.
 			got := make(chan call, 1)
 			h := Handler{
-				OnFrame: func(cameraID streamproto.CameraID, jpeg []byte) {
+				OnFrame: func(cameraID cameraid.CameraID, jpeg []byte) {
 					got <- call{typ: KindFrame, cameraID: cameraID, payload: jpeg}
 				},
-				OnOffline: func(cameraID streamproto.CameraID) {
+				OnOffline: func(cameraID cameraid.CameraID) {
 					got <- call{typ: KindOffline, cameraID: cameraID}
 				},
 			}
@@ -126,10 +126,10 @@ func TestClientDispatch(t *testing.T) {
 }
 
 func TestClientDispatchesMessagesInOrder(t *testing.T) {
-	got := make(chan streamproto.CameraID, 3)
+	got := make(chan cameraid.CameraID, 3)
 	h := Handler{
-		OnFrame:   func(cameraID streamproto.CameraID, _ []byte) { got <- cameraID },
-		OnOffline: func(cameraID streamproto.CameraID) { got <- cameraID },
+		OnFrame:   func(cameraID cameraid.CameraID, _ []byte) { got <- cameraID },
+		OnOffline: func(cameraID cameraid.CameraID) { got <- cameraID },
 	}
 
 	c, server := newTestClient(t, h)
@@ -163,7 +163,7 @@ func TestClientOnDisconnectFiresOnceWhenConnectionCloses(t *testing.T) {
 	frames := make(chan struct{}, 1)
 	disconnects := make(chan struct{}, 8)
 	h := Handler{
-		OnFrame:      func(streamproto.CameraID, []byte) { frames <- struct{}{} },
+		OnFrame:      func(cameraid.CameraID, []byte) { frames <- struct{}{} },
 		OnDisconnect: func() { disconnects <- struct{}{} },
 	}
 
@@ -202,10 +202,10 @@ func TestClientOnDisconnectFiresOnceWhenConnectionCloses(t *testing.T) {
 }
 
 func TestClientUnknownMessageTypeIsSkipped(t *testing.T) {
-	got := make(chan streamproto.CameraID, 1)
+	got := make(chan cameraid.CameraID, 1)
 	h := Handler{
-		OnFrame: func(cameraID streamproto.CameraID, _ []byte) { got <- cameraID },
-		OnOffline: func(cameraID streamproto.CameraID) {
+		OnFrame: func(cameraID cameraid.CameraID, _ []byte) { got <- cameraID },
+		OnOffline: func(cameraID cameraid.CameraID) {
 			t.Errorf("OnOffline called for camera %d, want no callback", cameraID)
 		},
 	}

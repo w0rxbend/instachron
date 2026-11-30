@@ -65,13 +65,10 @@ func Run(ctx context.Context) error {
 		logger.Printf("YOLOv8 detector ready (input %dx%d, %d classes, output %s)",
 			cfg.InputWidth, cfg.InputHeight, cfg.NumClasses, det.Layout())
 		processor = det
-	}
-
-	if det != nil {
-		go func() {
-			<-ctx.Done()
-			det.Destroy()
-		}()
+		// Serve returns only after the upstream reader has stopped, so Destroy
+		// runs after the last Process. A ctx.Done goroutine can destroy the
+		// session while inference still holds the tensors.
+		defer det.Destroy()
 	}
 
 	transform := func(f streamproto.Frame, push func([]byte)) {

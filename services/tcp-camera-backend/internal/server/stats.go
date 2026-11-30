@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 )
 
 const frameStatsInterval = 5 * time.Second
@@ -21,7 +21,7 @@ type frameStats struct {
 	once     sync.Once
 
 	mu       sync.Mutex
-	byCamera map[streamproto.CameraID]uint64
+	byCamera map[cameraid.CameraID]uint64
 }
 
 func newFrameStats(logger *log.Logger, addr string, interval time.Duration) *frameStats {
@@ -30,11 +30,11 @@ func newFrameStats(logger *log.Logger, addr string, interval time.Duration) *fra
 		addr:     addr,
 		interval: interval,
 		done:     make(chan struct{}),
-		byCamera: make(map[streamproto.CameraID]uint64),
+		byCamera: make(map[cameraid.CameraID]uint64),
 	}
 }
 
-func (s *frameStats) Record(cameraID streamproto.CameraID) {
+func (s *frameStats) Record(cameraID cameraid.CameraID) {
 	s.mu.Lock()
 	s.byCamera[cameraID]++
 	s.mu.Unlock()
@@ -67,7 +67,7 @@ func (s *frameStats) logAndReset() {
 		return
 	}
 
-	counts := make(map[streamproto.CameraID]uint64, len(s.byCamera))
+	counts := make(map[cameraid.CameraID]uint64, len(s.byCamera))
 	var total uint64
 	for cameraID, frames := range s.byCamera {
 		counts[cameraID] = frames
@@ -80,8 +80,8 @@ func (s *frameStats) logAndReset() {
 		s.addr, s.interval, total, formatCameraCounts(counts))
 }
 
-func formatCameraCounts(counts map[streamproto.CameraID]uint64) string {
-	cameraIDs := make([]streamproto.CameraID, 0, len(counts))
+func formatCameraCounts(counts map[cameraid.CameraID]uint64) string {
+	cameraIDs := make([]cameraid.CameraID, 0, len(counts))
 	for cameraID := range counts {
 		cameraIDs = append(cameraIDs, cameraID)
 	}

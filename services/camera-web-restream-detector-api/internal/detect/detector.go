@@ -7,7 +7,6 @@ import (
 	"image"
 	"log"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/disintegration/imaging"
@@ -65,15 +64,7 @@ type Detector struct {
 	logger       *log.Logger
 	mu           sync.Mutex // guards ORT session
 	bufPool      sync.Pool
-
-	lastDetsMu sync.RWMutex
-	lastDets   []Detection // most recent inference result
-
-	// periodic stats (logged every ~10s)
-	frameIn    atomic.Int64
-	frameDet   atomic.Int64
-	lastLog    atomic.Int64 // UnixNano of last stats log
-	frameCount atomic.Int64 // monotonic counter for decimation
+	policy       streamPolicy
 }
 
 // ONNX Runtime keeps one environment per process, so initialisation has to
@@ -215,7 +206,8 @@ func New(cfg Config, logger *log.Logger) (*Detector, error) {
 		logger:       logger,
 		bufPool:      sync.Pool{New: func() any { return new(bytes.Buffer) }},
 	}
-	d.lastLog.Store(time.Now().UnixNano())
+	d.policy.det = d
+	d.policy.lastLog.Store(time.Now().UnixNano())
 	return d, nil
 }
 
@@ -299,60 +291,11 @@ func (d *Detector) Detect(jpeg []byte) ([]Detection, []byte, error) {
 	return d.infer(jpeg)
 }
 
-const detectEveryN = 15
-
 // Process runs inference and annotation for one frame.
-// Inference runs on every Nth frame to refresh detections; every frame is
-// annotated with the most recent detections so bounding boxes are always visible.
+// The cadence and the cached boxes live on streamPolicy. This stays so Run can
+// pass *Detector to the live feed without knowing about that split.
 func (d *Detector) Process(jpeg []byte, push func([]byte)) {
-	n := d.frameCount.Add(1)
-	d.frameIn.Add(1)
-
-	// Refresh detections on every Nth frame (non-blocking — skip if already running).
-	if n%detectEveryN == 0 && d.mu.TryLock() {
-		dets, err := d.inferenceOnly(jpeg)
-		d.mu.Unlock()
-		if err != nil {
-			d.logger.Printf("detect: inference error: %v", err)
-		} else {
-			if len(dets) > 0 {
-				d.frameDet.Add(1)
-			}
-			d.lastDetsMu.Lock()
-			d.lastDets = dets
-			d.lastDetsMu.Unlock()
-		}
-	}
-
-	// Annotate every frame with the latest known detections.
-	d.lastDetsMu.RLock()
-	dets := d.lastDets
-	d.lastDetsMu.RUnlock()
-
-	annotated, err := d.annotateJPEG(jpeg, dets)
-	if err != nil {
-		d.logger.Printf("detect: annotate error: %v", err)
-		push(jpeg)
-	} else {
-		push(annotated)
-	}
-	d.logStats()
-}
-
-// logStats prints a summary line every 10 seconds.
-func (d *Detector) logStats() {
-	now := time.Now().UnixNano()
-	last := d.lastLog.Load()
-	if now-last < int64(10*time.Second) {
-		return
-	}
-	if !d.lastLog.CompareAndSwap(last, now) {
-		return
-	}
-	in := d.frameIn.Load()
-	det := d.frameDet.Load()
-	d.logger.Printf("detect stats: %d frames annotated, %d inference runs with detections (every %dth frame, conf_threshold=%.2f)",
-		in, det, detectEveryN, d.cfg.ConfThreshold)
+	d.policy.Process(jpeg, push)
 }
 
 // inferenceOnly runs the ONNX model and returns detections. Caller must hold d.mu.

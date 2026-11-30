@@ -7,6 +7,8 @@ require (
 	github.com/w0rxbend/instachron/shared/streamproto v0.0.0
 )
 
+require github.com/w0rxbend/instachron/shared/cameraid v0.0.0 // indirect
+
 require (
 	github.com/w0rxbend/instachron/shared/dropchan v0.0.0 // indirect
 	github.com/w0rxbend/instachron/shared/envconf v0.0.0
@@ -15,6 +17,7 @@ require (
 )
 
 replace (
+	github.com/w0rxbend/instachron/shared/cameraid => ../../shared/cameraid
 	github.com/w0rxbend/instachron/shared/livefeed => ../../shared/livefeed
 	github.com/w0rxbend/instachron/shared/mjpeg => ../../shared/mjpeg
 	github.com/w0rxbend/instachron/shared/streamproto => ../../shared/streamproto

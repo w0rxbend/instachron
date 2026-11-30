@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/w0rxbend/instachron/shared/imageutil"
+	"github.com/w0rxbend/instachron/shared/jpegsniff"
 )
 
 func TestShouldKeepAppliesTimelapseInterval(t *testing.T) {
@@ -24,10 +24,10 @@ func TestShouldKeepAppliesTimelapseInterval(t *testing.T) {
 }
 
 func TestLooksLikeJPEG(t *testing.T) {
-	if !imageutil.LooksLikeJPEG([]byte{0xFF, 0xD8, 0x00, 0xFF, 0xD9}) {
+	if !jpegsniff.LooksLikeJPEG([]byte{0xFF, 0xD8, 0x00, 0xFF, 0xD9}) {
 		t.Fatal("valid JPEG markers were rejected")
 	}
-	if imageutil.LooksLikeJPEG([]byte{0x00, 0xD8, 0x00, 0xFF, 0x00}) {
+	if jpegsniff.LooksLikeJPEG([]byte{0x00, 0xD8, 0x00, 0xFF, 0x00}) {
 		t.Fatal("invalid JPEG markers were accepted")
 	}
 }

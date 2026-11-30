@@ -16,10 +16,10 @@ package streamproto
 import (
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"io"
-	"strconv"
 	"time"
+
+	"github.com/w0rxbend/instachron/shared/cameraid"
 )
 
 const (
@@ -135,34 +135,6 @@ func (r *Reader) ReadFrame() (Frame, error) {
 	}, nil
 }
 
-// CameraID identifies one camera across every service and every wire format in
-// this system.
-//
-// It is a named type over uint32 rather than a bare uint32 because a camera ID
-// travels through a lot of code that also handles other uint32s — payload
-// sizes, sequence numbers, byte counts — and the compiler cannot tell them
-// apart when they are all spelled the same way. With a distinct type, passing a
-// payload size where a camera ID belongs stops compiling instead of producing a
-// frame filed under camera 43514.
-//
-// The underlying width is part of every wire format here and must not change:
-// the TCP device protocol, the IPC protocol and the restream protocol all
-// encode it as four big-endian bytes.
-type CameraID uint32
-
-// String returns the camera ID in the form used everywhere a camera is named as
-// text: the HTTP camera list, log lines, and the keys of the camera registry.
-// Having it here means the several services that used to write
-// fmt.Sprintf("%d", id) by hand all produce the same spelling by construction.
-func (id CameraID) String() string { return strconv.FormatUint(uint64(id), 10) }
-
-// ParseCameraID converts the text form produced by String back into a
-// CameraID. It is the inverse of String, for the HTTP handlers that receive a
-// camera ID as part of a URL path.
-func ParseCameraID(s string) (CameraID, error) {
-	n, err := strconv.ParseUint(s, 10, 32)
-	if err != nil {
-		return 0, fmt.Errorf("invalid camera id %q: %w", s, err)
-	}
-	return CameraID(n), nil
-}
+// CameraID is the shared identity. The width is four big-endian bytes on this
+// header at bytes 16:20. Callers that do not speak MJPG import cameraid directly.
+type CameraID = cameraid.CameraID

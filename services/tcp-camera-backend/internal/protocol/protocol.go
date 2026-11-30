@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 
-	"github.com/w0rxbend/instachron/shared/imageutil"
+	"github.com/w0rxbend/instachron/shared/jpegsniff"
 )
 
 const (
@@ -20,7 +20,7 @@ const (
 )
 
 type Header struct {
-	CameraID    streamproto.CameraID
+	CameraID    cameraid.CameraID
 	Sequence    uint32
 	PayloadSize uint32
 	TimestampMs uint32
@@ -57,7 +57,7 @@ func ParseDeviceHeader(header []byte, cameraIDBytes []byte) (Header, error) {
 		return Header{}, fmt.Errorf("invalid frame magic: 0x%08x", magic)
 	}
 	return Header{
-		CameraID:    streamproto.CameraID(binary.BigEndian.Uint32(cameraIDBytes)),
+		CameraID:    cameraid.CameraID(binary.BigEndian.Uint32(cameraIDBytes)),
 		Sequence:    binary.BigEndian.Uint32(header[4:8]),
 		PayloadSize: binary.BigEndian.Uint32(header[8:12]),
 		TimestampMs: binary.BigEndian.Uint32(header[12:16]),
@@ -101,5 +101,5 @@ func ReadHeader(r io.Reader) (Header, error) {
 // here, as a thin call through to the shared helper, because it is part of what
 // this package promises its callers about the frames it parses.
 func LooksLikeJPEG(payload []byte) bool {
-	return imageutil.LooksLikeJPEG(payload)
+	return jpegsniff.LooksLikeJPEG(payload)
 }

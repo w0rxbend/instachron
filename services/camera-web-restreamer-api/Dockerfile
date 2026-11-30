@@ -5,6 +5,7 @@ COPY shared/envconf/      shared/envconf/
 COPY shared/livefeed/     shared/livefeed/
 COPY shared/mjpeg/        shared/mjpeg/
 COPY shared/streamproto/  shared/streamproto/
+COPY shared/cameraid/  shared/cameraid/
 COPY shared/webui/        shared/webui/
 COPY services/camera-web-restreamer-api/   services/camera-web-restreamer-api/
 WORKDIR /src/services/camera-web-restreamer-api

@@ -6,12 +6,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/w0rxbend/instachron/shared/dropchan"
-
-	"github.com/w0rxbend/instachron/shared/imageutil"
-
 	"github.com/w0rxbend/instachron/services/camera-recorder/internal/metrics"
 	"github.com/w0rxbend/instachron/services/camera-recorder/internal/storage"
+	"github.com/w0rxbend/instachron/shared/dropchan"
+	"github.com/w0rxbend/instachron/shared/jpegsniff"
 	"github.com/w0rxbend/instachron/shared/streamproto"
 )
 
@@ -28,17 +26,11 @@ type Camera struct {
 	// newEncoder is how this camera starts an encoder for each new segment.
 	// Production wiring passes startFFmpeg; tests pass a fake.
 	newEncoder EncoderFactory
+	segments   segmentSession
 
 	cancel context.CancelFunc
 	queue  chan streamproto.Frame
 	wg     sync.WaitGroup
-}
-
-type activeSegment struct {
-	pending      *storage.PendingSegment
-	encoder      Encoder
-	startedAt    time.Time
-	lastRecorded time.Time
 }
 
 // newCamera starts a recorder for one camera. parent is the process lifetime
@@ -58,6 +50,14 @@ func newCamera(parent context.Context, id streamproto.CameraID, cfg Config, stor
 		newEncoder: newEncoder,
 		cancel:     cancel,
 		queue:      make(chan streamproto.Frame, cfg.QueueSizePerCamera),
+		segments: segmentSession{
+			idText:     id.String(),
+			cfg:        cfg,
+			store:      store,
+			metrics:    m,
+			logger:     logger,
+			newEncoder: newEncoder,
+		},
 	}
 	c.wg.Add(1)
 	go c.run(ctx)
@@ -109,7 +109,7 @@ func (c *Camera) run(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			c.finishSegment(finalizeCtx, st.seg)
+			c.segments.finishSegment(finalizeCtx, st.seg)
 			return
 		case <-ticker.C:
 			if st.seg != nil && !st.lastFrameAt.IsZero() && time.Since(st.lastFrameAt) > c.cfg.InactiveCloseDuration {
@@ -136,7 +136,7 @@ func (c *Camera) handleFrame(ctx, finalizeCtx context.Context, st *state, f stre
 		ts = time.Now()
 	}
 	st.lastFrameAt = ts
-	if !imageutil.LooksLikeJPEG(f.Payload) {
+	if !jpegsniff.LooksLikeJPEG(f.Payload) {
 		c.metrics.IncFramesDropped(c.idText)
 		return
 	}
@@ -148,7 +148,7 @@ func (c *Camera) handleFrame(ctx, finalizeCtx context.Context, st *state, f stre
 		c.rotate(finalizeCtx, st)
 	}
 	if st.seg == nil {
-		seg, err := c.openSegment(ctx, finalizeCtx, ts)
+		seg, err := c.segments.openSegment(ctx, finalizeCtx, ts)
 		if err != nil {
 			c.metrics.IncEncoderError()
 			c.logger.Printf("camera-recorder camera=%s open segment: %v", c.idText, err)
@@ -161,7 +161,7 @@ func (c *Camera) handleFrame(ctx, finalizeCtx context.Context, st *state, f stre
 		// away and the next surviving frame starts a fresh one.
 		c.metrics.IncEncoderError()
 		c.logger.Printf("camera-recorder camera=%s write frame: %v", c.idText, err)
-		c.discardSegment(finalizeCtx, st.seg)
+		c.segments.discardSegment(finalizeCtx, st.seg)
 		st.seg = nil
 		return
 	}
@@ -176,7 +176,7 @@ func (c *Camera) handleFrame(ctx, finalizeCtx context.Context, st *state, f stre
 // one. Closing and clearing belong together: writing to a finished segment would
 // write to a closed encoder.
 func (c *Camera) rotate(ctx context.Context, st *state) {
-	c.finishSegment(ctx, st.seg)
+	c.segments.finishSegment(ctx, st.seg)
 	st.seg = nil
 }
 
@@ -210,73 +210,4 @@ func (c *Camera) shouldRotate(seg *activeSegment, now time.Time) bool {
 		return true
 	}
 	return seg.pending.Writer.BytesWritten() >= c.cfg.MaxFileBytes
-}
-
-// openSegment starts a new recording. ctx cancels the store call that creates the
-// file; finalizeCtx belongs to the encoder and to the cleanup that runs when the
-// encoder fails to start, neither of which should be cut short by shutdown.
-func (c *Camera) openSegment(ctx, finalizeCtx context.Context, start time.Time) (*activeSegment, error) {
-	pending, err := c.store.BeginSegment(ctx, c.idText, start, c.cfg.OutputFPS, c.cfg.TimelapseFactor)
-	if err != nil {
-		return nil, err
-	}
-	encCfg := c.cfg.FFmpeg
-	encCfg.OutputFPS = c.cfg.OutputFPS
-	enc, err := c.newEncoder(finalizeCtx, encCfg, pending.Writer)
-	if err != nil {
-		_ = c.store.DiscardSegment(finalizeCtx, pending)
-		return nil, err
-	}
-	c.metrics.IncActiveEncoders()
-	c.logger.Printf("camera-recorder camera=%s started segment %s", c.idText, pending.Info.FileName)
-	return &activeSegment{pending: pending, encoder: enc, startedAt: start, lastRecorded: start}, nil
-}
-
-// finishSegment shuts the encoder down cleanly and hands the finished file to
-// the store, which renames it into place and writes its metadata. If any step
-// fails the half-written file is thrown away instead of being published.
-func (c *Camera) finishSegment(ctx context.Context, seg *activeSegment) {
-	if seg == nil {
-		return
-	}
-	c.metrics.DecActiveEncoders()
-	if err := seg.encoder.Close(); err != nil {
-		c.abortSegment(ctx, seg, "finalize encoder", err)
-		return
-	}
-	if err := seg.pending.Writer.Close(); err != nil {
-		c.abortSegment(ctx, seg, "close segment writer", err)
-		return
-	}
-	info, err := c.store.CompleteSegment(ctx, seg.pending, seg.lastRecorded)
-	if err != nil {
-		c.abortSegment(ctx, seg, "complete segment", err)
-		return
-	}
-	c.metrics.IncSegmentCompleted(c.idText)
-	if err := c.store.Prune(ctx, c.idText, c.cfg.KeepFilesPerCamera); err != nil {
-		c.logger.Printf("camera-recorder camera=%s prune: %v", c.idText, err)
-	}
-	c.logger.Printf("camera-recorder camera=%s completed %s size=%d", c.idText, info.FileName, info.SizeBytes)
-}
-
-// discardSegment throws a segment away: the encoder is killed rather than asked
-// to finish, and the temporary file is deleted. Used when the recording is known
-// to be broken, so waiting for ffmpeg to flush would gain nothing.
-func (c *Camera) discardSegment(ctx context.Context, seg *activeSegment) {
-	if seg == nil {
-		return
-	}
-	c.metrics.DecActiveEncoders()
-	seg.encoder.Kill()
-	_ = c.store.DiscardSegment(ctx, seg.pending)
-}
-
-// abortSegment records that finishing a segment failed at the named stage and
-// deletes the temporary file. stage appears verbatim in the log line, so it
-// should read as a short description of what was being attempted.
-func (c *Camera) abortSegment(ctx context.Context, seg *activeSegment, stage string, err error) {
-	c.metrics.IncEncoderError()
-	c.logger.Printf("camera-recorder camera=%s %s: %v", c.idText, stage, err)
-	_ = c.store.DiscardSegment(ctx, seg.pending)
 }

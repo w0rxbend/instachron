@@ -11,24 +11,24 @@ import (
 	"math"
 	"sort"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 )
 
 // Canvas builds a single JPEG from the frames map keyed by camera ID.
 // Returns nil if there are no frames to compose or decoding all frames fails.
-func Canvas(frames map[streamproto.CameraID][]byte, cellW, cellH int) ([]byte, error) {
+func Canvas(frames map[cameraid.CameraID][]byte, cellW, cellH int) ([]byte, error) {
 	if len(frames) == 0 {
 		return nil, nil
 	}
 
-	ids := make([]streamproto.CameraID, 0, len(frames))
+	ids := make([]cameraid.CameraID, 0, len(frames))
 	for id := range frames {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 
 	type cell struct {
-		id  streamproto.CameraID
+		id  cameraid.CameraID
 		img image.Image
 	}
 	cells := make([]cell, 0, len(ids))

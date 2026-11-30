@@ -8,7 +8,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/w0rxbend/instachron/shared/streamproto"
+	"github.com/w0rxbend/instachron/shared/cameraid"
 
 	"github.com/w0rxbend/instachron/shared/frameipc"
 )
@@ -123,11 +123,11 @@ func (p *Publisher) serveConsumer(ctx context.Context, c *consumerConn) {
 	}
 }
 
-func (p *Publisher) Publish(cameraID streamproto.CameraID, jpeg []byte) {
+func (p *Publisher) Publish(cameraID cameraid.CameraID, jpeg []byte) {
 	p.fanOut(frameipc.Frame{Kind: frameipc.KindFrame, CameraID: cameraID, Payload: jpeg})
 }
 
-func (p *Publisher) PublishOffline(cameraID streamproto.CameraID) {
+func (p *Publisher) PublishOffline(cameraID cameraid.CameraID) {
 	p.fanOut(frameipc.Frame{Kind: frameipc.KindOffline, CameraID: cameraID})
 }
 
